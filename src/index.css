@@ -1,0 +1,154 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-canvas: var(--c-canvas);
+  --color-surface: var(--c-surface);
+  --color-surface-2: var(--c-surface-2);
+  --color-line: var(--c-line);
+  --color-ink: var(--c-ink);
+  --color-muted: var(--c-muted);
+  --color-faint: var(--c-faint);
+  --color-accent: var(--c-accent);
+  --color-accent-soft: var(--c-accent-soft);
+  --color-good: var(--c-good);
+  --color-bad: var(--c-bad);
+  --color-info: var(--c-info);
+  --font-sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-serif: "Noto Serif SC", "Songti SC", "SimSun", serif;
+  --font-mono: "DM Mono", "SFMono-Regular", Consolas, monospace;
+}
+
+html.dark {
+  --c-canvas: #0b0e13;
+  --c-surface: #121720;
+  --c-surface-2: #181e29;
+  --c-line: rgba(226, 232, 240, 0.09);
+  --c-ink: #e9edf4;
+  --c-muted: #94a0b2;
+  --c-faint: #556072;
+  --c-accent: #d8a95b;
+  --c-accent-soft: rgba(216, 169, 91, 0.13);
+  --c-good: #5dc99a;
+  --c-bad: #f07b7b;
+  --c-info: #7ab3e8;
+  color-scheme: dark;
+}
+
+html:not(.dark) {
+  --c-canvas: #f5f2eb;
+  --c-surface: #fffdf8;
+  --c-surface-2: #f0ebe1;
+  --c-line: rgba(46, 40, 32, 0.11);
+  --c-ink: #24211c;
+  --c-muted: #70695e;
+  --c-faint: #a69e91;
+  --c-accent: #a97426;
+  --c-accent-soft: rgba(169, 116, 38, 0.11);
+  --c-good: #238a62;
+  --c-bad: #c94b4b;
+  --c-info: #2e72b5;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--c-canvas);
+  color: var(--c-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 220ms ease, color 220ms ease;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    radial-gradient(ellipse 60% 45% at 50% -10%, var(--c-accent-soft), transparent 70%),
+    linear-gradient(var(--c-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--c-line) 1px, transparent 1px);
+  background-size: 100% 100%, 44px 44px, 44px 44px;
+  opacity: 0.42;
+  mask-image: linear-gradient(to bottom, black 0%, transparent 75%);
+}
+
+::selection {
+  background: var(--c-accent-soft);
+  color: var(--c-ink);
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--c-line);
+  border-radius: 99px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@keyframes blink {
+  0%, 45% { opacity: 1; }
+  50%, 95% { opacity: 0.18; }
+  100% { opacity: 1; }
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-4px); }
+  40% { transform: translateX(4px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(2px); }
+}
+
+@keyframes pop {
+  0% { transform: scale(0.9); opacity: 0.5; }
+  60% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes fadeUp {
+  from { transform: translateY(8px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.animate-blink {
+  animation: blink 1.05s ease-in-out infinite;
+}
+.animate-shake {
+  animation: shake 0.24s ease-in-out;
+}
+.animate-pop {
+  animation: pop 0.26s ease-out;
+}
+.animate-fade-up {
+  animation: fadeUp 0.35s ease-out both;
+}
+
+.glass {
+  background: color-mix(in srgb, var(--c-surface) 88%, transparent);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--c-line);
+}
+
+.hairline {
+  border-color: var(--c-line);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
