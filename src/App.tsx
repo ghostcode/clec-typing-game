@@ -5,7 +5,6 @@ import { TypingStage } from './components/TypingStage'
 import { StatsPanel } from './components/StatsPanel'
 import { ResultModal } from './components/ResultModal'
 import { Dashboard } from './components/Dashboard'
-import { Flashcards, type FlashStats } from './components/Flashcards'
 import { useTypingEngine } from './hooks/useTypingEngine'
 import type { EngineResult } from './hooks/types'
 import { nextKey } from './lib/pinyin'
@@ -21,7 +20,7 @@ import {
   saveStats,
 } from './lib/storage'
 import { hashString, mulberry32, pickBySeed } from './lib/seed'
-import { PASSAGES, TERMS, TOTAL_SOURCE_CHARS } from './data/corpus'
+import { PASSAGES, TOTAL_SOURCE_CHARS } from './data/corpus'
 import type { Difficulty, GameMode, KeyImprovement, SourceId, TypingSettings, UserStats } from './types'
 
 function shuffleDeterministic<T>(items: T[], seed: string): T[] {
@@ -45,15 +44,6 @@ export default function App() {
   const [result, setResult] = useState<EngineResult | null>(null)
   const [newAchievements, setNewAchievements] = useState<string[]>([])
   const [dashboardOpen, setDashboardOpen] = useState(false)
-  const [flashStats, setFlashStats] = useState<FlashStats>({
-    wpm: 0,
-    kpm: 0,
-    accuracy: 100,
-    combo: 0,
-    score: 0,
-    elapsed: 0,
-    nextKey: '',
-  })
 
   const today = todayKey()
 
@@ -85,7 +75,6 @@ export default function App() {
     () => ({
       baodian: PASSAGES.filter((p) => p.source === 'baodian').length,
       bible: PASSAGES.filter((p) => p.source === 'bible').length,
-      terms: TERMS.length,
     }),
     [],
   )
@@ -101,19 +90,6 @@ export default function App() {
 
   const queue = useMemo(() => {
     const seed = `${today}-${mode}-${source}-${chapter}-${difficulty}-${round}`
-    if (mode === 'blitz') {
-      const short = [...PASSAGES.filter((p) => p.kind === 'term'), ...TERMS.map((t, i) => ({
-        id: `term-${i}`,
-        source: t.source,
-        chapter: t.chapter,
-        title: '核心术语',
-        text: t.text,
-        page: t.page,
-        difficulty: 1 as Difficulty,
-        kind: 'term' as const,
-      }))]
-      return shuffleDeterministic(short, seed).slice(0, 60)
-    }
     if (mode === 'daily') {
       const pool = basePool.length ? basePool : PASSAGES
       return pickBySeed(pool, `daily-${today}-${source}-${chapter}-${difficulty}`, 3)
@@ -137,28 +113,6 @@ export default function App() {
     return shuffleDeterministic(basePool.length ? basePool : PASSAGES, seed)
   }, [mode, today, source, chapter, difficulty, round, stats.mistakes, basePool])
 
-  const flashDeck = useMemo(() => {
-    const pool = TERMS.filter((t) => source === 'all' || t.source === source)
-    const ordered = shuffleDeterministic(pool, `flash-${today}-${source}-${round}`)
-    return [
-      ...ordered.filter((t) => !stats.masteredTerms.includes(t.text)),
-      ...ordered.filter((t) => stats.masteredTerms.includes(t.text)),
-    ]
-    // 不在 Cards 内随掌握状态重排，避免切换掌握时重置当前卡片
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source, today, round])
-
-  const handleToggleMastered = useCallback((term: string, mastered: boolean) => {
-    setStats((prev) => ({
-      ...prev,
-      masteredTerms: mastered
-        ? [...new Set([...prev.masteredTerms, term])]
-        : prev.masteredTerms.filter((t) => t !== term),
-    }))
-  }, [])
-
-  const timeLimitMs = mode === 'blitz' ? 60000 : undefined
-
   const handleSegmentComplete = useCallback(
     (res: EngineResult) => {
       const passage = res.passage
@@ -166,7 +120,7 @@ export default function App() {
         date: today,
         mode,
         passageId: passage?.id ?? 'unknown',
-        title: passage?.title ?? '限时冲刺',
+        title: passage?.title ?? '综合练习',
         source: passage?.source ?? 'baodian',
         chapter: passage?.chapter ?? '综合',
         wpm: res.wpm,
@@ -202,8 +156,6 @@ export default function App() {
     passages: queue,
     strict: settings.strictPinyin,
     sound: settings.sound,
-    timeLimitMs,
-    loop: mode === 'blitz',
     sessionKey: engineKey,
     onFinish: handleFinish,
     onSegmentComplete: handleSegmentComplete,
@@ -223,7 +175,7 @@ export default function App() {
   // 全局快捷键：Esc 重开，Tab 换段
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing || dashboardOpen || mode === 'flashcards') return
+      if (e.isComposing || dashboardOpen) return
       if (e.key === 'Escape') {
         if (result) {
           setResult(null)
@@ -238,17 +190,15 @@ export default function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [dashboardOpen, result, mode, engine.reset, engine.skip])
+  }, [dashboardOpen, result, engine.reset, engine.skip])
 
   const currentToken = engine.tokens[engine.state.tokenIndex]
   const hintKey = nextKey(currentToken, engine.state.tokenTyped)
   const todayDone = Object.keys(stats.dailyCompleted).filter((d) => d.startsWith(today)).length
   const modeDesc: Record<GameMode, string> = {
     pinyin: '看汉字敲全拼 · 无需切换输入法，支持平翘舌与前后鼻音容错',
-    blitz: '60 秒极限冲刺 · 高频金融术语连击得分',
     daily: '每日固定三段精选原文 · 每天 00:00 自动更新',
     mistakes: '自动汇总打错过的字 · 定向强化薄弱字词',
-    flashcards: '看释义回想术语 · 打字验证并标记掌握进度',
   }
 
   return (
@@ -285,69 +235,44 @@ export default function App() {
                 {modeDesc[mode]}
               </div>
               <h1 className="font-serif text-[22px] font-semibold text-ink sm:text-[25px]">
-                {mode === 'blitz'
-                  ? '术语闪电战'
-                  : mode === 'daily'
-                    ? '每日一练'
-                    : mode === 'mistakes'
-                      ? '错字特训'
-                      : mode === 'flashcards'
-                        ? '术语闪卡'
-                        : '沉浸式专业打字'}
+                {mode === 'daily' ? '每日一练' : mode === 'mistakes' ? '错字特训' : '沉浸式专业打字'}
               </h1>
             </div>
             <div className="tabular font-mono text-[11px] text-faint">
-              {PASSAGES.length} 段原文 · {counts.terms} 条术语 ·{' '}
-              {mode === 'flashcards'
-                ? `已掌握 ${stats.masteredTerms.length}`
-                : `${TOTAL_SOURCE_CHARS.toLocaleString()} 字素材`}
+              {PASSAGES.length} 段原文 · {TOTAL_SOURCE_CHARS.toLocaleString()} 字素材
             </div>
           </div>
 
-          {mode === 'flashcards' ? (
-            <Flashcards
-              deck={flashDeck}
-              settings={settings}
-              masteredTerms={stats.masteredTerms}
-              onToggleMastered={handleToggleMastered}
-              onStats={setFlashStats}
-            />
-          ) : (
-            <TypingStage
-              key={engineKey}
-              passage={engine.passage}
-              tokens={engine.tokens}
-              tokenIndex={engine.state.tokenIndex}
-              tokenTyped={engine.state.tokenTyped}
-              inputValue={engine.inputValue}
-              flashAt={engine.state.flashAt}
-              status={engine.state.status}
-              progress={engine.progress}
-              settings={settings}
-              queueIndex={engine.state.queueIndex}
-              queueTotal={queue.length}
-              onChange={engine.onChange}
-              onCompositionStart={engine.onCompositionStart}
-              onCompositionEnd={engine.onCompositionEnd}
-              onReset={engine.reset}
-              onSkip={engine.skip}
-            />
-          )}
+          <TypingStage
+            key={engineKey}
+            passage={engine.passage}
+            tokens={engine.tokens}
+            tokenIndex={engine.state.tokenIndex}
+            tokenTyped={engine.state.tokenTyped}
+            inputValue={engine.inputValue}
+            flashAt={engine.state.flashAt}
+            status={engine.state.status}
+            progress={engine.progress}
+            settings={settings}
+            queueIndex={engine.state.queueIndex}
+            queueTotal={queue.length}
+            onChange={engine.onChange}
+            onCompositionStart={engine.onCompositionStart}
+            onCompositionEnd={engine.onCompositionEnd}
+            onReset={engine.reset}
+            onSkip={engine.skip}
+          />
         </div>
 
         <StatsPanel
-          wpm={mode === 'flashcards' ? flashStats.wpm : engine.wpm}
-          kpm={
-            mode === 'flashcards'
-              ? flashStats.kpm
-              : Math.round((engine.state.correctKeys / Math.max(1500, engine.elapsed)) * 60000)
-          }
-          accuracy={mode === 'flashcards' ? flashStats.accuracy : engine.accuracy}
-          combo={mode === 'flashcards' ? flashStats.combo : engine.state.combo}
-          score={mode === 'flashcards' ? flashStats.score : engine.state.score}
-          elapsed={mode === 'flashcards' ? flashStats.elapsed : engine.elapsed}
-          remainingMs={mode === 'flashcards' ? undefined : engine.remainingMs}
-          nextKey={mode === 'flashcards' ? flashStats.nextKey : hintKey}
+          wpm={engine.wpm}
+          kpm={Math.round((engine.state.correctKeys / Math.max(1500, engine.elapsed)) * 60000)}
+          accuracy={engine.accuracy}
+          combo={engine.state.combo}
+          score={engine.state.score}
+          elapsed={engine.elapsed}
+          remainingMs={engine.remainingMs}
+          nextKey={hintKey}
           recent={stats.sessions}
           className="order-2 lg:order-none"
         />

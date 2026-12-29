@@ -22,7 +22,7 @@ export interface CorpusMeta {
   termCount: number
 }
 
-export type GameMode = 'pinyin' | 'blitz' | 'mistakes' | 'daily' | 'flashcards'
+export type GameMode = 'pinyin' | 'mistakes' | 'daily'
 
 export type FuzzyCategory = '平翘舌' | '前后鼻音' | 'nl混淆' | '其他'
 
@@ -82,7 +82,6 @@ export interface UserStats {
   mistakes: Record<string, MistakeEntry>
   fuzzyMistakes: Record<string, FuzzyMistakeEntry>
   achievements: string[]
-  masteredTerms: string[]
   dailyCompleted: Record<string, boolean>
   bestWpm: number
   bestAccuracy: number

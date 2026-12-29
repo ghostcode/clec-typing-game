@@ -1,5 +1,5 @@
 /* CLEC 键韵 Service Worker：预缓存应用外壳与题库，支持离线练习 */
-const VERSION = 'v3'
+const VERSION = 'v4'
 const CACHE = `clec-typing-${VERSION}`
 const CORE = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg']
 

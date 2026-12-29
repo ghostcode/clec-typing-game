@@ -81,7 +81,6 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'chars1000', name: '千字符', desc: '累计正确输入 1000 字符', icon: '◆' },
   { id: 'chars5000', name: '万里挑一', desc: '累计正确输入 5000 字符', icon: '❖' },
   { id: 'daily3', name: '三日不辍', desc: '完成 3 次每日挑战', icon: '☀' },
-  { id: 'blitz500', name: '闪电手', desc: '闪电战单次得分 500+', icon: '✧' },
   { id: 'bothSources', name: '博观约取', desc: '两份资料均有练习记录', icon: '◈' },
 ]
 
@@ -116,7 +115,6 @@ export function evaluateAchievements(
   check('chars1000', stats.totalChars >= 1000)
   check('chars5000', stats.totalChars >= 5000)
   check('daily3', Object.keys(stats.dailyCompleted).length >= 3)
-  check('blitz500', s.some((x) => x.mode === 'blitz' && x.score >= 500))
   check('bothSources', new Set(s.map((x) => x.source)).size >= 2)
   return add
 }

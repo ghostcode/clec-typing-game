@@ -50,7 +50,7 @@ describe('evaluateAchievements：成就判定', () => {
           accuracy: 100,
           maxCombo: 55,
           score: 600,
-          mode: 'blitz',
+          mode: 'pinyin',
           source: 'bible',
           date: '2026-12-29',
         },
@@ -69,7 +69,7 @@ describe('evaluateAchievements：成就判定', () => {
     const earned = evaluateAchievements(stats, ['first'])
     expect(earned).not.toContain('first')
     expect(earned).toEqual(
-      expect.arrayContaining(['wpm40', 'wpm70', 'perfect', 'combo50', 'chars1000', 'daily3', 'blitz500', 'bothSources']),
+      expect.arrayContaining(['wpm40', 'wpm70', 'perfect', 'combo50', 'chars1000', 'daily3', 'bothSources']),
     )
     expect(earned).not.toContain('chars5000')
   })

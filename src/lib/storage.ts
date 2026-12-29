@@ -27,7 +27,6 @@ export const EMPTY_STATS: UserStats = {
   mistakes: {},
   fuzzyMistakes: {},
   achievements: [],
-  masteredTerms: [],
   dailyCompleted: {},
   bestWpm: 0,
   bestAccuracy: 0,

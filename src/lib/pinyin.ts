@@ -211,14 +211,3 @@ export function classifyFuzzy(expected: string, typed: string): FuzzyCategory {
   if (nl) return 'nl混淆'
   return '其他'
 }
-
-/** 把一组句子分词组，提取常见术语/关键词 */
-export function extractTerms(text: string, min = 2, max = 8): string[] {
-  const chunks = text.split(/[，。、；：？！（）《》「」【】\s,.;:!?()]+/)
-  const out: string[] = []
-  for (const chunk of chunks) {
-    const clean = chunk.trim()
-    if (clean.length >= min && clean.length <= max) out.push(clean)
-  }
-  return out
-}

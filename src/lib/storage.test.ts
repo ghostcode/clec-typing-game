@@ -43,7 +43,6 @@ describe('storage 读写与默认值', () => {
     localStorage.setItem('clec-type:stats:v1', JSON.stringify({ totalChars: 10 }))
     const loaded = loadStats()
     expect(loaded.totalChars).toBe(10)
-    expect(loaded.masteredTerms).toEqual([])
     expect(loaded.sessions).toEqual([])
     saveSettings({ ...DEFAULT_SETTINGS, dailyGoal: 10 })
     expect(loadSettings().dailyGoal).toBe(10)

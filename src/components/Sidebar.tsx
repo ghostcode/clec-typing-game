@@ -15,7 +15,7 @@ interface Props {
   difficulty: Difficulty | 'all'
   onDifficultyChange: (d: Difficulty | 'all') => void
   chapters: ChapterItem[]
-  counts: { baodian: number; bible: number; terms: number }
+  counts: { baodian: number; bible: number }
   settings: TypingSettings
   onSettingsChange: (patch: Partial<TypingSettings>) => void
   todayDone: number
