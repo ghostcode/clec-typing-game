@@ -33,7 +33,6 @@ describe('useTypingEngine：匹配、IME 与结算口径', () => {
     const { result } = renderHook(() =>
       useTypingEngine({
         passages: [makePassage('资产')],
-        inputMode: 'pinyin',
         strict: true,
         sound: false,
         sessionKey: 's1',
@@ -66,7 +65,6 @@ describe('useTypingEngine：匹配、IME 与结算口径', () => {
     const { result } = renderHook(() =>
       useTypingEngine({
         passages: [makePassage('资产')],
-        inputMode: 'pinyin',
         strict: true,
         sound: false,
         sessionKey: 's2',
@@ -86,27 +84,102 @@ describe('useTypingEngine：匹配、IME 与结算口径', () => {
     const { result } = renderHook(() =>
       useTypingEngine({
         passages: [makePassage('张')],
-        inputMode: 'pinyin',
         strict: false,
         sound: false,
         sessionKey: 's3',
         onFinish,
       }),
     )
-    // 逐字提交时最短容错候选 zan 先完成，记为平翘舌混淆
+    // 完整输入 zang 才结算，不应被更短的容错候选 zan 抢先判定
     act(() => result.current.onChange(changeEvent('zang')))
+    expect(onFinish).toHaveBeenCalledTimes(1)
+    expect(onFinish.mock.calls[0][0].fuzzyMistakes).toEqual([
+      expect.objectContaining({ char: '张', expected: 'zhang', typed: 'zang', category: '平翘舌' }),
+    ])
+  })
+
+  it('歧义短候选等待继续输入，优先走更长的候选读音', () => {
+    vi.useFakeTimers()
+    const onFinish = vi.fn<(r: EngineResult) => void>()
+    const { result } = renderHook(() =>
+      useTypingEngine({
+        passages: [makePassage('张')],
+        strict: false,
+        sound: false,
+        sessionKey: 's6',
+        onFinish,
+      }),
+    )
+    for (const v of ['z', 'zh', 'zha', 'zhan']) {
+      act(() => result.current.onChange(changeEvent(v)))
+    }
+    // zhan 已命中容错候选，但仍为 zhang 的前缀，须暂缓结算
+    expect(result.current.state.tokenTyped).toBe('zhan')
+    expect(result.current.state.tokenIndex).toBe(0)
+    expect(onFinish).not.toHaveBeenCalled()
+
+    act(() => result.current.onChange(changeEvent('zhang')))
+    expect(onFinish).toHaveBeenCalledTimes(1)
+    expect(onFinish.mock.calls[0][0].fuzzyMistakes).toEqual([])
+  })
+
+  it('歧义短候选停顿后按短容错读音结算', () => {
+    vi.useFakeTimers()
+    const onFinish = vi.fn<(r: EngineResult) => void>()
+    const { result } = renderHook(() =>
+      useTypingEngine({
+        passages: [makePassage('张')],
+        strict: false,
+        sound: false,
+        sessionKey: 's7',
+        onFinish,
+      }),
+    )
+    act(() => result.current.onChange(changeEvent('zan')))
+    expect(result.current.state.tokenTyped).toBe('zan')
+    expect(onFinish).not.toHaveBeenCalled()
+
+    act(() => {
+      vi.advanceTimersByTime(300)
+    })
     expect(onFinish).toHaveBeenCalledTimes(1)
     expect(onFinish.mock.calls[0][0].fuzzyMistakes).toEqual([
       expect.objectContaining({ char: '张', expected: 'zhang', typed: 'zan', category: '平翘舌' }),
     ])
   })
 
-  it('原文模式正确处理 IME 组合输入与上屏后的重复 change', () => {
+  it('容错短候选后立刻打下一个字不串位', () => {
+    vi.useFakeTimers()
+    const onFinish = vi.fn<(r: EngineResult) => void>()
+    const { result } = renderHook(() =>
+      useTypingEngine({
+        passages: [makePassage('张开')],
+        strict: false,
+        sound: false,
+        sessionKey: 's8',
+        onFinish,
+      }),
+    )
+    act(() => result.current.onChange(changeEvent('zan')))
+    expect(result.current.state.tokenTyped).toBe('zan')
+    expect(result.current.state.tokenIndex).toBe(0)
+
+    // 紧接下一个字 kai 的首字母，应先把 zan 结算给「张」
+    act(() => result.current.onChange(changeEvent('zank')))
+    expect(result.current.state.tokenIndex).toBe(1)
+    expect(result.current.state.tokenTyped).toBe('k')
+    expect(result.current.state.errorKeys).toBe(0)
+    expect(result.current.state.fuzzyMistakes).toEqual([
+      expect.objectContaining({ char: '张', expected: 'zhang', typed: 'zan', category: '平翘舌' }),
+    ])
+    expect(onFinish).not.toHaveBeenCalled()
+  })
+
+  it('误开中文输入法时组合输入不提交，上屏后的重复 change 被忽略', () => {
     const onFinish = vi.fn()
     const { result } = renderHook(() =>
       useTypingEngine({
         passages: [makePassage('资产')],
-        inputMode: 'raw',
         strict: false,
         sound: false,
         sessionKey: 's4',
@@ -116,16 +189,18 @@ describe('useTypingEngine：匹配、IME 与结算口径', () => {
     act(() => result.current.onCompositionStart())
     act(() => result.current.onChange(changeEvent('zi')))
     expect(result.current.state.tokenIndex).toBe(0)
+    expect(result.current.state.correctKeys).toBe(0)
     expect(result.current.inputValue).toBe('zi')
 
+    // 组合结束上屏的是汉字而非拼音字母，引擎不会把它当成有效输入
     act(() => result.current.onCompositionEnd(compositionEvent('资')))
-    expect(result.current.state.tokenIndex).toBe(1)
+    expect(result.current.state.tokenIndex).toBe(0)
     expect(result.current.inputValue).toBe('')
 
-    // 浏览器在 compositionend 后常再触发一次 onChange，应被忽略
+    // 浏览器在 compositionend 后常再触发一次 onChange，应被忽略，不重复计错
     act(() => result.current.onChange(changeEvent('资')))
-    expect(result.current.state.tokenIndex).toBe(1)
-    expect(result.current.state.errorKeys).toBe(0)
+    expect(result.current.state.tokenIndex).toBe(0)
+    expect(result.current.state.errorKeys).toBe(1)
   })
 
   it('打错计入错字本与准确率，限时结束触发结算', () => {
@@ -135,7 +210,6 @@ describe('useTypingEngine：匹配、IME 与结算口径', () => {
     const { result } = renderHook(() =>
       useTypingEngine({
         passages: [makePassage('资产'), makePassage('配置', 'test-2')],
-        inputMode: 'pinyin',
         strict: true,
         sound: false,
         timeLimitMs: 1000,

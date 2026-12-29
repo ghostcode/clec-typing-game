@@ -137,60 +137,6 @@ export function tokenize(text: string, strict = false): Token[] {
   return tokens
 }
 
-const FULL_WIDTH_MAP: Record<string, string> = {
-  '，': ',', '。': '.', '；': ';', '：': ':', '？': '?', '！': '!',
-  '（': '(', '）': ')', '【': '[', '】': ']', '《': '<', '》': '>',
-  '“': '"', '”': '"', '‘': "'", '’': "'", '、': ',',
-}
-
-const HALF_WIDTH_MAP: Record<string, string> = Object.fromEntries(
-  Object.entries(FULL_WIDTH_MAP).map(([full, half]) => [half, full]),
-)
-
-/** 原文输入法模式：逐字符校对，标点需输入且全半角互通，仅空白自动跳过 */
-export function tokenizeRaw(text: string): Token[] {
-  return Array.from(text).map((char) => {
-    const isSpace = /^\s$/.test(char)
-    if (isSpace) {
-      return {
-        char,
-        candidates: [char],
-        isHan: false,
-        autoPass: true,
-        hint: '',
-        readings: [],
-      }
-    }
-    const isPunct = PUNCT_RE.test(char)
-    if (isPunct) {
-      const alts = [FULL_WIDTH_MAP[char], HALF_WIDTH_MAP[char]].filter(Boolean) as string[]
-      return {
-        char,
-        candidates: [...new Set([char, ...alts])],
-        isHan: false,
-        autoPass: false,
-        hint: '',
-        readings: [],
-      }
-    }
-    const lower = char.toLowerCase()
-    const alt = FULL_WIDTH_MAP[char]
-    return {
-      char,
-      candidates: [...new Set([char, lower, alt].filter(Boolean))],
-      isHan: HAN_RE.test(char),
-      autoPass: false,
-      hint: '',
-      readings: [],
-    }
-  })
-}
-
-/** 根据输入模式生成当前段落的 token 序列 */
-export function buildTokens(text: string, mode: 'pinyin' | 'raw', strict: boolean): Token[] {
-  return mode === 'raw' ? tokenizeRaw(text) : tokenize(text, strict)
-}
-
 /** 当前 token 是否已经完整输入 */
 export function isTokenComplete(token: Token, typed: string): boolean {
   if (token.autoPass) return true
@@ -201,6 +147,18 @@ export function isTokenComplete(token: Token, typed: string): boolean {
 export function isTokenPrefix(token: Token, typed: string): boolean {
   const t = typed.toLowerCase()
   return token.candidates.some((c) => c.startsWith(t))
+}
+
+/**
+ * 歧义完成：已完整命中某个短候选，但仍是更长候选的前缀。
+ * 例如「当」的候选含容错 dan 与首选 dang，输入 dan 时不应立即结算，
+ * 否则用户继续敲 g 会被算到下一个字。需等待继续输入或短暂停顿后再判定。
+ */
+export function isAmbiguousComplete(token: Token, typed: string): boolean {
+  if (token.autoPass) return false
+  const t = typed.toLowerCase()
+  if (!token.candidates.includes(t)) return false
+  return token.candidates.some((c) => c.length > t.length && c.startsWith(t))
 }
 
 function viableCandidates(token: Token, typed: string): string[] {

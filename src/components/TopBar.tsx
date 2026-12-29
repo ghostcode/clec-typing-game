@@ -3,7 +3,6 @@ import type { GameMode, TypingSettings } from '../types'
 
 const MODES: Array<{ id: GameMode; label: string; hint: string }> = [
   { id: 'pinyin', label: '拼音速打', hint: '无需输入法 · 全拼键位训练' },
-  { id: 'raw', label: '原文速打', hint: '中文输入法 · 逐字对照' },
   { id: 'blitz', label: '术语闪电战', hint: '60 秒极限冲刺' },
   { id: 'daily', label: '每日一练', hint: '每日固定三题' },
   { id: 'mistakes', label: '错字特训', hint: '专攻薄弱字词' },

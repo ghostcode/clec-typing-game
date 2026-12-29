@@ -2,7 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Check, Eye, RotateCcw, Sparkles } from 'lucide-react'
 import type { TermItem } from '../data/corpus'
 import type { TypingSettings } from '../types'
-import { buildTokens, isTokenComplete, isTokenPrefix, nextKey } from '../lib/pinyin'
+import {
+  isAmbiguousComplete,
+  isTokenComplete,
+  isTokenPrefix,
+  nextKey,
+  tokenize,
+} from '../lib/pinyin'
 import { computeWpm } from '../lib/metrics'
 import { sfx } from '../lib/sound'
 
@@ -18,7 +24,6 @@ export interface FlashStats {
 
 interface Props {
   deck: TermItem[]
-  inputMode: 'pinyin' | 'raw'
   settings: TypingSettings
   masteredTerms: string[]
   onToggleMastered: (term: string, mastered: boolean) => void
@@ -26,10 +31,20 @@ interface Props {
 }
 
 const SOURCE_NAME = { baodian: 'CLEC 宝典', bible: '理财圣经 CLEC 版' } as const
+const AMBIGUOUS_SETTLE_MS = 260
+
+interface RunState {
+  tokenIndex: number
+  typed: string
+  errors: number
+  correctKeys: number
+  completedUnits: number
+  combo: number
+  score: number
+}
 
 export function Flashcards({
   deck,
-  inputMode,
   settings,
   masteredTerms,
   onToggleMastered,
@@ -49,14 +64,16 @@ export function Flashcards({
   const [showFirstChar, setShowFirstChar] = useState(false)
   const startedAtRef = useRef(Date.now())
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const runRef = useRef<RunState | null>(null)
   const composingRef = useRef(false)
   const compositionJustEndedRef = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const card = deck.length ? deck[index % deck.length] : undefined
   const tokens = useMemo(
-    () => (card ? buildTokens(card.text, inputMode, settings.strictPinyin) : []),
-    [card, inputMode, settings.strictPinyin],
+    () => (card ? tokenize(card.text, settings.strictPinyin) : []),
+    [card, settings.strictPinyin],
   )
 
   const triggerFlash = useCallback(() => {
@@ -65,7 +82,16 @@ export function Flashcards({
     flashTimerRef.current = setTimeout(() => setFlashAt(0), 420)
   }, [])
 
+  const clearPending = useCallback(() => {
+    if (pendingTimerRef.current) {
+      clearTimeout(pendingTimerRef.current)
+      pendingTimerRef.current = null
+    }
+    runRef.current = null
+  }, [])
+
   const resetCard = useCallback(() => {
+    clearPending()
     setTyped('')
     setTokenIndex(0)
     setStatus('typing')
@@ -94,13 +120,68 @@ export function Flashcards({
 
   useEffect(() => () => {
     if (flashTimerRef.current) clearTimeout(flashTimerRef.current)
+    if (pendingTimerRef.current) clearTimeout(pendingTimerRef.current)
   }, [])
+
+  const applyRun = useCallback((run: RunState) => {
+    setTokenIndex(run.tokenIndex)
+    setTyped(run.typed)
+    setErrors(run.errors)
+    setCorrectKeys(run.correctKeys)
+    setCompletedUnits(run.completedUnits)
+    setCombo(run.combo)
+    setScore(run.score)
+    runRef.current = run
+  }, [])
+
+  /** 完成一个 token，返回当前卡片是否已全部打完 */
+  const completeToken = useCallback(
+    (run: RunState): boolean => {
+      const token = tokens[run.tokenIndex]
+      if (!token) return false
+      run.correctKeys += 1
+      if (token.isHan || !token.autoPass) run.completedUnits += 1
+      run.combo += 1
+      run.score += 10 + Math.min(run.combo, 20)
+      run.typed = ''
+      run.tokenIndex += 1
+      while (run.tokenIndex < tokens.length && tokens[run.tokenIndex].autoPass) run.tokenIndex += 1
+      return run.tokenIndex >= tokens.length
+    },
+    [tokens],
+  )
+
+  const revealIfDone = useCallback(
+    (run: RunState, done: boolean) => {
+      applyRun(run)
+      if (done) {
+        clearPending()
+        setStatus('revealed')
+        sfx.wordComplete()
+      }
+    },
+    [applyRun, clearPending],
+  )
+
+  /** 歧义短候选停顿判定：期间继续输入则走更长候选，超时按短候选结算 */
+  const settleAmbiguous = useCallback(
+    (expected: RunState) => {
+      clearPending()
+      runRef.current = expected
+      pendingTimerRef.current = setTimeout(() => {
+        pendingTimerRef.current = null
+        if (runRef.current !== expected) return
+        const run = { ...expected }
+        revealIfDone(run, completeToken(run))
+      }, AMBIGUOUS_SETTLE_MS)
+    },
+    [clearPending, completeToken, revealIfDone],
+  )
 
   const currentToken = tokens[tokenIndex]
   const activeToken = currentToken?.autoPass ? undefined : currentToken
   // 闪卡不展示完整拼音，避免直接泄露答案；敲对首个字母后才给出下一键位辅助
-  const keyHint =
-    inputMode === 'pinyin' && settings.showHints && typed ? nextKey(activeToken, typed) : ''
+  const keyHint = settings.showHints && typed ? nextKey(activeToken, typed) : ''
   const totalKeys = correctKeys + errors
   const accuracy = totalKeys ? Math.round((correctKeys / totalKeys) * 100) : 100
   const wpm = computeWpm(completedUnits, elapsed, 1500)
@@ -137,62 +218,78 @@ export function Flashcards({
     const added = raw.slice(typed.length)
     if (!added) return
 
-    let ti = tokenIndex
-    let nextTyped = typed
-    let nextErrors = errors
-    let nextCombo = combo
-    let nextScore = score
-    let nextCorrect = correctKeys
-    let nextUnits = completedUnits
-    let failed = false
-    let revealed = false
+    const run: RunState = {
+      tokenIndex,
+      typed,
+      errors,
+      correctKeys,
+      completedUnits,
+      combo,
+      score,
+    }
+    let ambiguous = false
+
+    // 上一字仍在歧义窗口且新按键无法延续更长候选时，先结算上一字
+    if (pendingTimerRef.current) {
+      const probe = (run.typed + Array.from(added)[0]).toLowerCase()
+      const curTok = tokens[run.tokenIndex]
+      const extendable = curTok?.candidates.some((c) => c.startsWith(probe)) ?? false
+      if (!extendable) {
+        if (completeToken(run)) {
+          revealIfDone(run, true)
+          return
+        }
+      }
+      clearPending()
+    }
 
     for (const ch of Array.from(added)) {
-      while (ti < tokens.length && tokens[ti].autoPass) ti += 1
-      const token = tokens[ti]
+      while (run.tokenIndex < tokens.length && tokens[run.tokenIndex].autoPass) run.tokenIndex += 1
+      const token = tokens[run.tokenIndex]
       if (!token) break
-      const candidate = nextTyped + (inputMode === 'raw' ? ch : ch.toLowerCase())
+      const candidate = run.typed + ch.toLowerCase()
       if (isTokenComplete(token, candidate)) {
-        nextCorrect += 1
-        if (token.isHan || !token.autoPass) nextUnits += 1
-        nextCombo += 1
-        nextScore += 10 + Math.min(nextCombo, 20)
-        nextTyped = ''
-        ti += 1
-        if (ti >= tokens.length) {
-          revealed = true
-          break
+        if (isAmbiguousComplete(token, candidate)) {
+          // 短候选已命中但仍是更长候选的前缀，等待继续输入或停顿后再结算
+          run.typed = candidate
+          run.correctKeys += 1
+          run.combo += 1
+          run.score += 2
+          ambiguous = true
+          if (settings.sound) sfx.key(true)
+          continue
         }
+        ambiguous = false
+        const done = completeToken(run)
+        if (done) {
+          revealIfDone(run, true)
+          return
+        }
+        continue
       } else if (isTokenPrefix(token, candidate)) {
-        nextTyped = candidate
-        nextCorrect += 1
-        nextCombo += 1
-        nextScore += 2
+        ambiguous = false
+        run.typed = candidate
+        run.correctKeys += 1
+        run.combo += 1
+        run.score += 2
       } else {
-        nextErrors += 1
-        nextCombo = 0
-        nextTyped = ''
-        failed = true
-        break
+        ambiguous = false
+        run.errors += 1
+        run.combo = 0
+        run.typed = ''
+        applyRun(run)
+        triggerFlash()
+        if (settings.sound) sfx.error()
+        return
       }
     }
 
-    setCorrectKeys(nextCorrect)
-    setCompletedUnits(nextUnits)
-    setErrors(nextErrors)
-    setCombo(nextCombo)
-    setScore(nextScore)
-    setTokenIndex(ti)
-    setTyped(nextTyped)
-
-    if (revealed) {
-      setStatus('revealed')
-      sfx.wordComplete()
-    } else if (failed) {
-      triggerFlash()
-      if (settings.sound) sfx.error()
-    } else if (settings.sound) {
-      sfx.key(true)
+    applyRun(run)
+    if (ambiguous) {
+      settleAmbiguous(run)
+    } else {
+      clearPending()
+      if (settings.sound) sfx.key(true)
     }
   }
 
@@ -291,7 +388,7 @@ export function Flashcards({
               <span>
                 {showFirstChar
                   ? `字数 ${card.text.length} · 首字 ${card.text.slice(0, 1)}`
-                  : `共 ${card.text.length} 字 · ${inputMode === 'raw' ? '中文输入法逐字上屏' : '直接敲拼音，无需输入法'}`}
+                  : `共 ${card.text.length} 字 · 直接敲拼音，无需输入法`}
               </span>
               <span className="font-mono">
                 已完成 {tokenIndex} / {tokens.length}
@@ -320,7 +417,7 @@ export function Flashcards({
                   composingRef.current = true
                 }}
                 onCompositionEnd={(e) => handleCompositionEnd(e.currentTarget.value)}
-                placeholder={inputMode === 'raw' ? '输入中文术语…' : '输入全拼…'}
+                placeholder="输入全拼…"
                 className="min-w-0 flex-1 bg-transparent font-mono text-[16px] text-ink outline-none placeholder:text-faint"
               />
               {keyHint && (

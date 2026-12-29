@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
-  buildTokens,
   classifyFuzzy,
   hintTail,
+  isAmbiguousComplete,
   isTokenComplete,
   isTokenPrefix,
   nextKey,
   tokenize,
-  tokenizeRaw,
 } from './pinyin'
 
 describe('tokenize：上下文注音与多音字', () => {
@@ -46,19 +45,6 @@ describe('tokenize：上下文注音与多音字', () => {
   })
 })
 
-describe('tokenizeRaw：原文输入法模式', () => {
-  it('标点需输入且全半角互通，仅空白自动跳过', () => {
-    const tokens = tokenizeRaw('风险，控制。 A')
-    expect(tokens[2].char).toBe('，')
-    expect(tokens[2].autoPass).toBe(false)
-    expect(isTokenComplete(tokens[2], ',')).toBe(true)
-    expect(isTokenComplete(tokens[2], '，')).toBe(true)
-    expect(isTokenComplete(tokens[2], ';')).toBe(false)
-    expect(tokens[6].char).toBe(' ')
-    expect(tokens[6].autoPass).toBe(true)
-  })
-})
-
 describe('候选匹配与下一键提示', () => {
   it('前缀判定与完成判定区分进行中与已完成', () => {
     const [token] = tokenize('张', false)
@@ -66,6 +52,15 @@ describe('候选匹配与下一键提示', () => {
     expect(isTokenComplete(token, 'zh')).toBe(false)
     expect(isTokenComplete(token, 'zhang')).toBe(true)
     expect(isTokenComplete(token, 'zang')).toBe(true)
+  })
+
+  it('识别歧义短候选，避免抢先结算', () => {
+    const [token] = tokenize('张', false)
+    expect(isAmbiguousComplete(token, 'zhan')).toBe(true)
+    expect(isAmbiguousComplete(token, 'zhang')).toBe(false)
+    expect(isAmbiguousComplete(token, 'zh')).toBe(false)
+    const [strict] = tokenize('张', true)
+    expect(isAmbiguousComplete(strict, 'zhang')).toBe(false)
   })
 
   it('走容错路径时给出安全键位，不误导到更长的首选读音', () => {
@@ -76,13 +71,6 @@ describe('候选匹配与下一键提示', () => {
     expect(hintTail(token, 'c')).toBe('an')
   })
 
-  it('buildTokens 按输入模式分派', () => {
-    const raw = buildTokens('资产，配置', 'raw', false)
-    const py = buildTokens('资产，配置', 'pinyin', false)
-    expect(raw).toHaveLength(5)
-    expect(py).toHaveLength(5)
-    expect(py.filter((t) => !t.autoPass)).toHaveLength(4)
-  })
 })
 
 describe('classifyFuzzy：发音混淆归类', () => {

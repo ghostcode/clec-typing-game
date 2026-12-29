@@ -17,7 +17,6 @@ interface Props {
   flashAt: number
   status: 'idle' | 'running' | 'finished'
   progress: number
-  inputMode: 'pinyin' | 'raw'
   settings: TypingSettings
   queueIndex: number
   queueTotal: number
@@ -37,7 +36,6 @@ export function TypingStage({
   flashAt,
   status,
   progress,
-  inputMode,
   settings,
   queueIndex,
   queueTotal,
@@ -52,7 +50,7 @@ export function TypingStage({
 
   useEffect(() => {
     inputRef.current?.focus()
-  }, [passage?.id, inputMode])
+  }, [passage?.id])
 
   const currentToken = tokens[tokenIndex]
   const hint = currentToken && !currentToken.autoPass ? currentToken.hint : ''
@@ -102,9 +100,7 @@ export function TypingStage({
         <div className="mb-4 flex items-center gap-2 text-[11px] tracking-[0.16em] text-faint uppercase">
           <span className="h-1 w-1 rounded-full bg-accent" />
           {passage?.title ?? '准备开始'}
-          <span className="ml-auto hidden font-mono sm:inline">
-            {inputMode === 'pinyin' ? 'PINYIN MODE' : 'IME MODE'}
-          </span>
+          <span className="ml-auto hidden font-mono sm:inline">PINYIN MODE</span>
         </div>
 
         {passage ? (
@@ -115,7 +111,7 @@ export function TypingStage({
             {tokens.map((token, idx) => {
               const done = idx < tokenIndex || token.autoPass
               const active = idx === tokenIndex
-              const showPinyin = inputMode === 'pinyin' && settings.showHints && token.isHan
+              const showPinyin = settings.showHints && token.isHan
               return (
                 <span
                   key={active ? `${idx}-${flashAt}` : idx}
@@ -165,23 +161,20 @@ export function TypingStage({
         <div className="relative mt-8 max-w-[540px]">
           <div className="flex items-center gap-3 rounded-xl border hairline bg-canvas/60 px-4 py-3">
             <span className="shrink-0 rounded-md bg-surface-2 px-2 py-0.5 font-mono text-[10px] text-muted uppercase">
-              {inputMode === 'pinyin' ? '拼音' : '输入法'}
+              拼音
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex h-6 items-center font-mono text-[17px] tracking-[0.08em]">
                 <span className="text-ink">{tokenTyped}</span>
                 <span className="animate-blink ml-[1px] inline-block h-[18px] w-[2px] bg-accent" />
-                {inputMode === 'pinyin' && remainingHint && (
+                {remainingHint && (
                   <span className="ml-2 truncate text-[12px] text-faint">
                     {status === 'idle' ? `输入「${hint}」` : remainingHint}
                   </span>
                 )}
-                {inputMode === 'raw' && status === 'idle' && (
-                  <span className="ml-2 text-[12px] text-faint">切换中文输入法，直接打字</span>
-                )}
               </div>
             </div>
-            {currentToken && currentToken.readings.length > 1 && inputMode === 'pinyin' && (
+            {currentToken && currentToken.readings.length > 1 && (
               <span className="shrink-0 font-mono text-[10px] text-faint">
                 多音：{currentToken.readings.slice(0, 3).join('/')}
               </span>
@@ -233,9 +226,7 @@ export function TypingStage({
         <div className="flex items-center gap-1.5">
           <Sparkles className="h-3 w-3 text-accent" />
           <span>
-            {inputMode === 'pinyin'
-              ? '打错直接重打该字，无需退格 · 支持平翘舌 / 前后鼻音容错'
-              : '标点也需对照输入（全半角互通），打错直接重打该字'}
+            打错直接重打该字，无需退格 · 支持平翘舌 / 前后鼻音容错
           </span>
         </div>
       </div>

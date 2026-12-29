@@ -38,7 +38,6 @@ export default function App() {
   const [settings, setSettings] = useState<TypingSettings>(() => loadSettings())
   const [stats, setStats] = useState<UserStats>(() => loadStats())
   const [mode, setMode] = useState<GameMode>('pinyin')
-  const [preferredInput, setPreferredInput] = useState<'pinyin' | 'raw'>('pinyin')
   const [source, setSource] = useState<SourceId | 'all'>('all')
   const [chapter, setChapter] = useState('all')
   const [difficulty, setDifficulty] = useState<Difficulty | 'all'>('all')
@@ -158,7 +157,6 @@ export default function App() {
     }))
   }, [])
 
-  const inputMode = mode === 'raw' ? 'raw' : preferredInput
   const timeLimitMs = mode === 'blitz' ? 60000 : undefined
 
   const handleSegmentComplete = useCallback(
@@ -199,10 +197,9 @@ export default function App() {
     setResult(res)
   }, [])
 
-  const engineKey = `${mode}-${inputMode}-${round}-${queue[0]?.id ?? 'empty'}`
+  const engineKey = `${mode}-${round}-${queue[0]?.id ?? 'empty'}`
   const engine = useTypingEngine({
     passages: queue,
-    inputMode,
     strict: settings.strictPinyin,
     sound: settings.sound,
     timeLimitMs,
@@ -213,7 +210,6 @@ export default function App() {
   })
 
   const handleModeChange = useCallback((next: GameMode) => {
-    if (next === 'pinyin' || next === 'raw') setPreferredInput(next)
     setMode(next)
     setResult(null)
     setRound((r) => r + 1)
@@ -245,11 +241,10 @@ export default function App() {
   }, [dashboardOpen, result, mode, engine.reset, engine.skip])
 
   const currentToken = engine.tokens[engine.state.tokenIndex]
-  const hintKey = inputMode === 'pinyin' ? nextKey(currentToken, engine.state.tokenTyped) : ''
+  const hintKey = nextKey(currentToken, engine.state.tokenTyped)
   const todayDone = Object.keys(stats.dailyCompleted).filter((d) => d.startsWith(today)).length
   const modeDesc: Record<GameMode, string> = {
     pinyin: '看汉字敲全拼 · 无需切换输入法，支持平翘舌与前后鼻音容错',
-    raw: '切换中文输入法逐字对照原文 · 原汁原味的文档录入训练',
     blitz: '60 秒极限冲刺 · 高频金融术语连击得分',
     daily: '每日固定三段精选原文 · 每天 00:00 自动更新',
     mistakes: '自动汇总打错过的字 · 定向强化薄弱字词',
@@ -312,7 +307,6 @@ export default function App() {
           {mode === 'flashcards' ? (
             <Flashcards
               deck={flashDeck}
-              inputMode={inputMode}
               settings={settings}
               masteredTerms={stats.masteredTerms}
               onToggleMastered={handleToggleMastered}
@@ -329,7 +323,6 @@ export default function App() {
               flashAt={engine.state.flashAt}
               status={engine.state.status}
               progress={engine.progress}
-              inputMode={inputMode}
               settings={settings}
               queueIndex={engine.state.queueIndex}
               queueTotal={queue.length}

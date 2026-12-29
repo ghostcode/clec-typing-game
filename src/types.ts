@@ -22,7 +22,7 @@ export interface CorpusMeta {
   termCount: number
 }
 
-export type GameMode = 'pinyin' | 'raw' | 'blitz' | 'mistakes' | 'daily' | 'flashcards'
+export type GameMode = 'pinyin' | 'blitz' | 'mistakes' | 'daily' | 'flashcards'
 
 export type FuzzyCategory = '平翘舌' | '前后鼻音' | 'nl混淆' | '其他'
 
