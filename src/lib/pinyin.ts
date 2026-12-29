@@ -1,4 +1,5 @@
 import { pinyin } from 'pinyin-pro'
+import type { FuzzyCategory } from '../types'
 
 export interface Token {
   /** 目标原文字符 */
@@ -44,7 +45,16 @@ function fuzzyVariants(syllables: string[]): string[] {
   return [...out]
 }
 
+/** 汉字多音读音缓存：key = 字符 + 上下文首选读音 */
+const READINGS_CACHE = new Map<string, string[]>()
+/** 容错候选缓存：key = strict 标记 + 读音集合 */
+const CANDIDATES_CACHE = new Map<string, string[]>()
+
 function hanReadings(char: string, primary: string): string[] {
+  const key = `${char}:${primary}`
+  const cached = READINGS_CACHE.get(key)
+  if (cached) return cached
+  let result: string[]
   try {
     const multi = pinyin(char, {
       toneType: 'none',
@@ -53,10 +63,21 @@ function hanReadings(char: string, primary: string): string[] {
     }) as unknown as Array<string | string[]>
     const raw = multi.flat().map((s) => s.trim().toLowerCase()).filter(Boolean)
     const all = [...new Set([primary, ...raw].filter(Boolean))]
-    return all.length ? all : [char]
+    result = all.length ? all : [char]
   } catch {
-    return [primary || char]
+    result = [primary || char]
   }
+  READINGS_CACHE.set(key, result)
+  return result
+}
+
+function tokenCandidates(readings: string[], strict: boolean): string[] {
+  const key = `${strict ? '1' : '0'}:${readings.join('|')}`
+  const cached = CANDIDATES_CACHE.get(key)
+  if (cached) return cached
+  const result = strict ? readings : fuzzyVariants(readings)
+  CANDIDATES_CACHE.set(key, result)
+  return result
 }
 
 const PUNCT_RE = /^[\s，。、；：？！“”‘’（）《》「」『』【】—…·,.!?;:'"()\[\]{}<>\/\\|+=\-_*~`@#$%^&]+$/
@@ -78,7 +99,7 @@ export function tokenize(text: string, strict = false): Token[] {
     if (HAN_RE.test(char)) {
       const primary = primaryArr[i] || char
       const readings = hanReadings(char, primary)
-      const candidates = strict ? readings : fuzzyVariants(readings)
+      const candidates = tokenCandidates(readings, strict)
       tokens.push({
         char,
         candidates,
@@ -122,17 +143,43 @@ const FULL_WIDTH_MAP: Record<string, string> = {
   '“': '"', '”': '"', '‘': "'", '’': "'", '、': ',',
 }
 
-/** 原文输入法模式：逐字符匹配，标点自动跳过、全半角互通 */
+const HALF_WIDTH_MAP: Record<string, string> = Object.fromEntries(
+  Object.entries(FULL_WIDTH_MAP).map(([full, half]) => [half, full]),
+)
+
+/** 原文输入法模式：逐字符校对，标点需输入且全半角互通，仅空白自动跳过 */
 export function tokenizeRaw(text: string): Token[] {
   return Array.from(text).map((char) => {
+    const isSpace = /^\s$/.test(char)
+    if (isSpace) {
+      return {
+        char,
+        candidates: [char],
+        isHan: false,
+        autoPass: true,
+        hint: '',
+        readings: [],
+      }
+    }
+    const isPunct = PUNCT_RE.test(char)
+    if (isPunct) {
+      const alts = [FULL_WIDTH_MAP[char], HALF_WIDTH_MAP[char]].filter(Boolean) as string[]
+      return {
+        char,
+        candidates: [...new Set([char, ...alts])],
+        isHan: false,
+        autoPass: false,
+        hint: '',
+        readings: [],
+      }
+    }
     const lower = char.toLowerCase()
     const alt = FULL_WIDTH_MAP[char]
-    const isPunct = PUNCT_RE.test(char)
     return {
       char,
-      candidates: isPunct ? [char] : [...new Set([char, lower, alt].filter(Boolean))],
+      candidates: [...new Set([char, lower, alt].filter(Boolean))],
       isHan: HAN_RE.test(char),
-      autoPass: isPunct,
+      autoPass: false,
       hint: '',
       readings: [],
     }
@@ -156,12 +203,55 @@ export function isTokenPrefix(token: Token, typed: string): boolean {
   return token.candidates.some((c) => c.startsWith(t))
 }
 
-/** 获取提示（下一个待输入字母） */
+function viableCandidates(token: Token, typed: string): string[] {
+  const t = typed.toLowerCase()
+  return token.candidates.filter((c) => c.startsWith(t) && c.length > t.length)
+}
+
+/** 获取提示（下一个待输入字母）：从所有仍匹配当前前缀的候选中给出安全键位 */
 export function nextKey(token: Token | undefined, typed: string): string {
   if (!token || token.autoPass) return ''
-  const primary = token.candidates[0]
-  if (!primary) return ''
-  return primary[typed.length] ?? ''
+  const t = typed.toLowerCase()
+  const viable = viableCandidates(token, t)
+  if (!viable.length) return token.candidates[0]?.[t.length] ?? ''
+  const nextChars = viable.map((c) => c[t.length])
+  const common = nextChars.find((ch) => nextChars.every((x) => x === ch))
+  if (common) return common
+  // 无共同下一字符时选最短候选，避免把用户引向更长的首选读音
+  const shortest = viable.reduce((a, b) => (a.length <= b.length ? a : b))
+  return shortest[t.length] ?? ''
+}
+
+/** 与 nextKey 自洽的输入行剩余提示 */
+export function hintTail(token: Token | undefined, typed: string): string {
+  if (!token || token.autoPass) return ''
+  const t = typed.toLowerCase()
+  const viable = viableCandidates(token, t)
+  if (!viable.length) return ''
+  const next = nextKey(token, t)
+  const matching = viable.filter((c) => c[t.length] === next)
+  const shortest = matching.reduce((a, b) => (a.length <= b.length ? a : b))
+  return shortest.slice(t.length)
+}
+
+/** 判断一次容错读音属于哪类发音混淆 */
+export function classifyFuzzy(expected: string, typed: string): FuzzyCategory {
+  if (expected === typed) return '其他'
+  const norm = (s: string) =>
+    s
+      .replace(/zh|ch|sh/g, (m) => ({ zh: 'z', ch: 'c', sh: 's' })[m] ?? m)
+      .replace(/ang|eng|ing/g, (m) => ({ ang: 'an', eng: 'en', ing: 'in' })[m] ?? m)
+      .replace(/n/g, 'l')
+  if (norm(expected) !== norm(typed)) return '其他'
+  const tongue = /zh|ch|sh/.test(expected) !== /zh|ch|sh/.test(typed)
+  const nasal = /ang|eng|ing/.test(expected) !== /ang|eng|ing/.test(typed)
+  const nl =
+    /n/.test(expected.replace(/ang|eng|ing/g, '')) !==
+    /n/.test(typed.replace(/ang|eng|ing/g, ''))
+  if (tongue) return '平翘舌'
+  if (nasal) return '前后鼻音'
+  if (nl) return 'nl混淆'
+  return '其他'
 }
 
 /** 把一组句子分词组，提取常见术语/关键词 */

@@ -1,4 +1,26 @@
-import type { Grade } from '../types'
+import type { FuzzyCategory, Grade } from '../types'
+
+export const FUZZY_CATEGORY_LABEL: Record<FuzzyCategory, string> = {
+  平翘舌: '平翘舌（zh/z · ch/c · sh/s）',
+  前后鼻音: '前后鼻音（ang/an · eng/en · ing/in）',
+  nl混淆: 'n / l 声母混淆',
+  其他: '其他容错读音',
+}
+
+/** 计算截至今日（未完成今天则从昨天起算）的每日挑战连续天数 */
+export function computeStreak(dailyCompleted: Record<string, boolean>, today: string): number {
+  const d = new Date(`${today}T00:00:00`)
+  if (Number.isNaN(d.getTime())) return 0
+  if (!dailyCompleted[today]) d.setDate(d.getDate() - 1)
+  let streak = 0
+  while (true) {
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    if (!dailyCompleted[key]) break
+    streak += 1
+    d.setDate(d.getDate() - 1)
+  }
+  return streak
+}
 
 export function computeWpm(correctChars: number, elapsedMs: number, minElapsedMs = 0): number {
   const d = Math.max(elapsedMs, minElapsedMs)

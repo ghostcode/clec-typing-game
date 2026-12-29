@@ -5,6 +5,7 @@ import { TypingStage } from './components/TypingStage'
 import { StatsPanel } from './components/StatsPanel'
 import { ResultModal } from './components/ResultModal'
 import { Dashboard } from './components/Dashboard'
+import { Flashcards, type FlashStats } from './components/Flashcards'
 import { useTypingEngine } from './hooks/useTypingEngine'
 import type { EngineResult } from './hooks/types'
 import { nextKey } from './lib/pinyin'
@@ -14,6 +15,7 @@ import {
   EMPTY_STATS,
   loadSettings,
   loadStats,
+  recordFuzzyMistakes,
   recordMistakes,
   saveSettings,
   saveStats,
@@ -44,6 +46,15 @@ export default function App() {
   const [result, setResult] = useState<EngineResult | null>(null)
   const [newAchievements, setNewAchievements] = useState<string[]>([])
   const [dashboardOpen, setDashboardOpen] = useState(false)
+  const [flashStats, setFlashStats] = useState<FlashStats>({
+    wpm: 0,
+    kpm: 0,
+    accuracy: 100,
+    combo: 0,
+    score: 0,
+    elapsed: 0,
+    nextKey: '',
+  })
 
   const today = todayKey()
 
@@ -105,8 +116,8 @@ export default function App() {
       return shuffleDeterministic(short, seed).slice(0, 60)
     }
     if (mode === 'daily') {
-      const pool = PASSAGES.length ? PASSAGES : basePool
-      return pickBySeed(pool, `daily-${today}`, 3)
+      const pool = basePool.length ? basePool : PASSAGES
+      return pickBySeed(pool, `daily-${today}-${source}-${chapter}-${difficulty}`, 3)
     }
     if (mode === 'mistakes') {
       const weak = Object.values(stats.mistakes)
@@ -127,10 +138,30 @@ export default function App() {
     return shuffleDeterministic(basePool.length ? basePool : PASSAGES, seed)
   }, [mode, today, source, chapter, difficulty, round, stats.mistakes, basePool])
 
+  const flashDeck = useMemo(() => {
+    const pool = TERMS.filter((t) => source === 'all' || t.source === source)
+    const ordered = shuffleDeterministic(pool, `flash-${today}-${source}-${round}`)
+    return [
+      ...ordered.filter((t) => !stats.masteredTerms.includes(t.text)),
+      ...ordered.filter((t) => stats.masteredTerms.includes(t.text)),
+    ]
+    // 不在 Cards 内随掌握状态重排，避免切换掌握时重置当前卡片
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source, today, round])
+
+  const handleToggleMastered = useCallback((term: string, mastered: boolean) => {
+    setStats((prev) => ({
+      ...prev,
+      masteredTerms: mastered
+        ? [...new Set([...prev.masteredTerms, term])]
+        : prev.masteredTerms.filter((t) => t !== term),
+    }))
+  }, [])
+
   const inputMode = mode === 'raw' ? 'raw' : preferredInput
   const timeLimitMs = mode === 'blitz' ? 60000 : undefined
 
-  const handleFinish = useCallback(
+  const handleSegmentComplete = useCallback(
     (res: EngineResult) => {
       const passage = res.passage
       const session: KeyImprovement = {
@@ -154,18 +185,18 @@ export default function App() {
       setStats((prev) => {
         const next: UserStats = appendSession(prev, session)
         next.mistakes = recordMistakes(prev.mistakes, res.mistakes)
+        next.fuzzyMistakes = recordFuzzyMistakes(prev.fuzzyMistakes, res.fuzzyMistakes)
         const earned = evaluateAchievements(next, prev.achievements)
         next.achievements = [...prev.achievements, ...earned]
         setNewAchievements(earned)
         return next
       })
-      setResult(res)
     },
     [mode, today],
   )
 
-  const handleMistake = useCallback(() => {
-    // 错字在结算时统一写入，避免高频 setState
+  const handleFinish = useCallback((res: EngineResult) => {
+    setResult(res)
   }, [])
 
   const engineKey = `${mode}-${inputMode}-${round}-${queue[0]?.id ?? 'empty'}`
@@ -178,7 +209,7 @@ export default function App() {
     loop: mode === 'blitz',
     sessionKey: engineKey,
     onFinish: handleFinish,
-    onMistake: handleMistake,
+    onSegmentComplete: handleSegmentComplete,
   })
 
   const handleModeChange = useCallback((next: GameMode) => {
@@ -196,7 +227,7 @@ export default function App() {
   // 全局快捷键：Esc 重开，Tab 换段
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing || dashboardOpen) return
+      if (e.isComposing || dashboardOpen || mode === 'flashcards') return
       if (e.key === 'Escape') {
         if (result) {
           setResult(null)
@@ -211,7 +242,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [dashboardOpen, result, engine.reset, engine.skip])
+  }, [dashboardOpen, result, mode, engine.reset, engine.skip])
 
   const currentToken = engine.tokens[engine.state.tokenIndex]
   const hintKey = inputMode === 'pinyin' ? nextKey(currentToken, engine.state.tokenTyped) : ''
@@ -222,6 +253,7 @@ export default function App() {
     blitz: '60 秒极限冲刺 · 高频金融术语连击得分',
     daily: '每日固定三段精选原文 · 每天 00:00 自动更新',
     mistakes: '自动汇总打错过的字 · 定向强化薄弱字词',
+    flashcards: '看释义回想术语 · 打字验证并标记掌握进度',
   }
 
   return (
@@ -258,52 +290,83 @@ export default function App() {
                 {modeDesc[mode]}
               </div>
               <h1 className="font-serif text-[22px] font-semibold text-ink sm:text-[25px]">
-                {mode === 'blitz' ? '术语闪电战' : mode === 'daily' ? '每日一练' : mode === 'mistakes' ? '错字特训' : '沉浸式专业打字'}
+                {mode === 'blitz'
+                  ? '术语闪电战'
+                  : mode === 'daily'
+                    ? '每日一练'
+                    : mode === 'mistakes'
+                      ? '错字特训'
+                      : mode === 'flashcards'
+                        ? '术语闪卡'
+                        : '沉浸式专业打字'}
               </h1>
             </div>
             <div className="tabular font-mono text-[11px] text-faint">
-              {PASSAGES.length} 段原文 · {counts.terms} 条术语 · {TOTAL_SOURCE_CHARS.toLocaleString()} 字素材
+              {PASSAGES.length} 段原文 · {counts.terms} 条术语 ·{' '}
+              {mode === 'flashcards'
+                ? `已掌握 ${stats.masteredTerms.length}`
+                : `${TOTAL_SOURCE_CHARS.toLocaleString()} 字素材`}
             </div>
           </div>
 
-          <TypingStage
-            key={engineKey}
-            passage={engine.passage}
-            tokens={engine.tokens}
-            tokenIndex={engine.state.tokenIndex}
-            tokenTyped={engine.state.tokenTyped}
-            inputValue={engine.inputValue}
-            flashAt={engine.state.flashAt}
-            status={engine.state.status}
-            progress={engine.progress}
-            inputMode={inputMode}
-            settings={settings}
-            queueIndex={engine.state.queueIndex}
-            queueTotal={queue.length}
-            onChange={engine.onChange}
-            onCompositionStart={engine.onCompositionStart}
-            onCompositionEnd={engine.onCompositionEnd}
-            onReset={engine.reset}
-            onSkip={engine.skip}
-          />
+          {mode === 'flashcards' ? (
+            <Flashcards
+              deck={flashDeck}
+              inputMode={inputMode}
+              settings={settings}
+              masteredTerms={stats.masteredTerms}
+              onToggleMastered={handleToggleMastered}
+              onStats={setFlashStats}
+            />
+          ) : (
+            <TypingStage
+              key={engineKey}
+              passage={engine.passage}
+              tokens={engine.tokens}
+              tokenIndex={engine.state.tokenIndex}
+              tokenTyped={engine.state.tokenTyped}
+              inputValue={engine.inputValue}
+              flashAt={engine.state.flashAt}
+              status={engine.state.status}
+              progress={engine.progress}
+              inputMode={inputMode}
+              settings={settings}
+              queueIndex={engine.state.queueIndex}
+              queueTotal={queue.length}
+              onChange={engine.onChange}
+              onCompositionStart={engine.onCompositionStart}
+              onCompositionEnd={engine.onCompositionEnd}
+              onReset={engine.reset}
+              onSkip={engine.skip}
+            />
+          )}
         </div>
 
         <StatsPanel
-          wpm={engine.wpm}
-          kpm={Math.round((engine.state.correctKeys / Math.max(1500, engine.elapsed)) * 60000)}
-          accuracy={engine.accuracy}
-          combo={engine.state.combo}
-          score={engine.state.score}
-          elapsed={engine.elapsed}
-          remainingMs={engine.remainingMs}
-          nextKey={hintKey}
+          wpm={mode === 'flashcards' ? flashStats.wpm : engine.wpm}
+          kpm={
+            mode === 'flashcards'
+              ? flashStats.kpm
+              : Math.round((engine.state.correctKeys / Math.max(1500, engine.elapsed)) * 60000)
+          }
+          accuracy={mode === 'flashcards' ? flashStats.accuracy : engine.accuracy}
+          combo={mode === 'flashcards' ? flashStats.combo : engine.state.combo}
+          score={mode === 'flashcards' ? flashStats.score : engine.state.score}
+          elapsed={mode === 'flashcards' ? flashStats.elapsed : engine.elapsed}
+          remainingMs={mode === 'flashcards' ? undefined : engine.remainingMs}
+          nextKey={mode === 'flashcards' ? flashStats.nextKey : hintKey}
           recent={stats.sessions}
           className="order-2 lg:order-none"
         />
+        <div className="sr-only" aria-live="polite" aria-atomic="true">
+          {result
+            ? `本段完成：速度 ${result.wpm} 字每分，准确率 ${result.accuracy}%，评级 ${result.grade}`
+            : ''}
+        </div>
       </main>
 
       <footer className="border-t hairline px-6 py-3 text-center text-[11px] text-faint">
-        语料源自《CLEC 宝典》与《理财圣经 CLEC 版》 · 仅用于打字技能训练，不构成任何投资建议
+        语料摘录自《CLEC 宝典》与《理财圣经 CLEC 版》（单段 ≤ 88 字，仅供个人练习）· 不构成任何投资建议
       </footer>
 
       {result && (
@@ -315,7 +378,7 @@ export default function App() {
             setResult(null)
             engine.reset()
           }}
-          onClose={() => setResult(null)}
+          onClose={startNextRound}
         />
       )}
 
@@ -324,6 +387,7 @@ export default function App() {
           stats={stats}
           onClose={() => setDashboardOpen(false)}
           onResetStats={() => setStats(EMPTY_STATS)}
+          onImportStats={(next) => setStats({ ...EMPTY_STATS, ...next })}
         />
       )}
     </div>

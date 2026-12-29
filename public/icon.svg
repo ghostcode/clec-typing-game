@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#0b0e13"/>
+  <rect x="48" y="48" width="416" height="416" rx="88" fill="none" stroke="#d8a95b" stroke-opacity="0.5" stroke-width="16"/>
+  <text x="256" y="344" text-anchor="middle" font-family="Songti SC, Noto Serif CJK SC, Georgia, serif" font-size="240" font-weight="700" fill="#d8a95b">C</text>
+</svg>

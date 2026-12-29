@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { BookMarked, RotateCcw, SkipForward, Sparkles } from 'lucide-react'
 import type { Passage, SourceId, TypingSettings } from '../types'
-import type { Token } from '../lib/pinyin'
+import { hintTail, type Token } from '../lib/pinyin'
 
 const SOURCE_LABEL: Record<SourceId, string> = {
   baodian: 'CLEC 宝典',
@@ -56,7 +56,9 @@ export function TypingStage({
 
   const currentToken = tokens[tokenIndex]
   const hint = currentToken && !currentToken.autoPass ? currentToken.hint : ''
-  const remainingHint = hint.startsWith(tokenTyped.toLowerCase()) ? hint.slice(tokenTyped.length) : hint
+  const remainingHint = status === 'idle' ? hint : hintTail(currentToken, tokenTyped)
+  const fontSize = settings.fontScale === 'large' ? 'text-[28px] sm:text-[36px]' : 'text-[25px] sm:text-[30px]'
+  const leading = settings.lineSpacing === 'relaxed' ? 'leading-[3] sm:leading-[3.15]' : 'leading-[2.35] sm:leading-[2.5]'
 
   return (
     <section className="glass relative flex min-h-[420px] flex-col overflow-hidden rounded-2xl">
@@ -108,7 +110,7 @@ export function TypingStage({
         {passage ? (
           <div
             key={passage.id}
-            className="font-serif text-[25px] leading-[2.35] tracking-[0.06em] sm:text-[30px] sm:leading-[2.5]"
+            className={`font-serif tracking-[0.06em] ${fontSize} ${leading}`}
           >
             {tokens.map((token, idx) => {
               const done = idx < tokenIndex || token.autoPass
@@ -233,7 +235,7 @@ export function TypingStage({
           <span>
             {inputMode === 'pinyin'
               ? '打错直接重打该字，无需退格 · 支持平翘舌 / 前后鼻音容错'
-              : '按空格或输入法上屏逐字校对，打错直接重打'}
+              : '标点也需对照输入（全半角互通），打错直接重打该字'}
           </span>
         </div>
       </div>

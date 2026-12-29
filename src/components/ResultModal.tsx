@@ -1,5 +1,7 @@
+import { useRef } from 'react'
 import { ArrowRight, Award, RotateCcw, Sparkles, X } from 'lucide-react'
 import type { EngineResult } from '../hooks/types'
+import { useDialogA11y } from '../hooks/useDialogA11y'
 import { ACHIEVEMENTS, formatDuration, GRADE_COLOR, GRADE_TITLE } from '../lib/metrics'
 
 interface Props {
@@ -69,6 +71,8 @@ function SpeedChart({ history }: { history: EngineResult['history'] }) {
 }
 
 export function ResultModal({ result, newAchievements, onNext, onRetry, onClose }: Props) {
+  const panelRef = useRef<HTMLDivElement>(null)
+  useDialogA11y(panelRef, onClose)
   const mistakes = Object.entries(
     result.mistakes.reduce<Record<string, number>>((acc, ch) => {
       acc[ch] = (acc[ch] ?? 0) + 1
@@ -78,7 +82,14 @@ export function ResultModal({ result, newAchievements, onNext, onRetry, onClose 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="animate-fade-up glass relative max-h-[92vh] w-full max-w-[540px] overflow-y-auto rounded-2xl p-6 shadow-2xl sm:p-7">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="result-title"
+        className="animate-fade-up glass relative max-h-[92vh] w-full max-w-[540px] overflow-y-auto rounded-2xl p-6 shadow-2xl sm:p-7 outline-none"
+      >
         <button
           type="button"
           onClick={onClose}
@@ -99,7 +110,9 @@ export function ResultModal({ result, newAchievements, onNext, onRetry, onClose 
             <div className="flex items-center gap-1.5 text-[11px] tracking-[0.14em] text-accent uppercase">
               <Sparkles className="h-3 w-3" /> 本段完成
             </div>
-            <h2 className="font-serif text-[26px] font-semibold text-ink">{GRADE_TITLE[result.grade]}</h2>
+            <h2 id="result-title" className="font-serif text-[26px] font-semibold text-ink">
+              {GRADE_TITLE[result.grade]}
+            </h2>
             <p className="mt-1 truncate text-[12px] text-muted">
               {result.passage?.title ?? '练习结束'} · {result.passage?.chapter ?? ''}
             </p>

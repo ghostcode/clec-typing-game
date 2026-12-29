@@ -22,7 +22,21 @@ export interface CorpusMeta {
   termCount: number
 }
 
-export type GameMode = 'pinyin' | 'raw' | 'blitz' | 'mistakes' | 'daily'
+export type GameMode = 'pinyin' | 'raw' | 'blitz' | 'mistakes' | 'daily' | 'flashcards'
+
+export type FuzzyCategory = '平翘舌' | '前后鼻音' | 'nl混淆' | '其他'
+
+export interface FuzzyEvent {
+  char: string
+  expected: string
+  typed: string
+  category: FuzzyCategory
+}
+
+export interface FuzzyMistakeEntry extends FuzzyEvent {
+  count: number
+  lastAt: number
+}
 
 export interface KeyImprovement {
   date: string
@@ -51,6 +65,8 @@ export interface TypingSettings {
   strictPinyin: boolean
   showHints: boolean
   dailyGoal: number
+  fontScale: 'normal' | 'large'
+  lineSpacing: 'normal' | 'relaxed'
 }
 
 export interface MistakeEntry {
@@ -64,7 +80,9 @@ export interface UserStats {
   totalErrors: number
   sessions: KeyImprovement[]
   mistakes: Record<string, MistakeEntry>
+  fuzzyMistakes: Record<string, FuzzyMistakeEntry>
   achievements: string[]
+  masteredTerms: string[]
   dailyCompleted: Record<string, boolean>
   bestWpm: number
   bestAccuracy: number

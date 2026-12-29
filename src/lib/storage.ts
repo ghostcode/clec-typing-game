@@ -1,4 +1,11 @@
-import type { KeyImprovement, MistakeEntry, TypingSettings, UserStats } from '../types'
+import type {
+  FuzzyEvent,
+  FuzzyMistakeEntry,
+  KeyImprovement,
+  MistakeEntry,
+  TypingSettings,
+  UserStats,
+} from '../types'
 
 const SETTINGS_KEY = 'clec-type:settings:v1'
 const STATS_KEY = 'clec-type:stats:v1'
@@ -9,6 +16,8 @@ export const DEFAULT_SETTINGS: TypingSettings = {
   strictPinyin: false,
   showHints: true,
   dailyGoal: 3,
+  fontScale: 'normal',
+  lineSpacing: 'normal',
 }
 
 export const EMPTY_STATS: UserStats = {
@@ -16,11 +25,29 @@ export const EMPTY_STATS: UserStats = {
   totalErrors: 0,
   sessions: [],
   mistakes: {},
+  fuzzyMistakes: {},
   achievements: [],
+  masteredTerms: [],
   dailyCompleted: {},
   bestWpm: 0,
   bestAccuracy: 0,
   bestCombo: 0,
+}
+
+/** 导入备份前做基本结构校验，避免坏数据污染本地统计 */
+export function isValidUserStats(data: unknown): data is UserStats {
+  if (!data || typeof data !== 'object') return false
+  const d = data as Partial<UserStats>
+  return (
+    typeof d.totalChars === 'number' &&
+    typeof d.totalErrors === 'number' &&
+    Array.isArray(d.sessions) &&
+    typeof d.mistakes === 'object' &&
+    d.mistakes !== null &&
+    typeof d.dailyCompleted === 'object' &&
+    d.dailyCompleted !== null &&
+    Array.isArray(d.achievements)
+  )
 }
 
 function safeRead<T>(key: string, fallback: T): T {
@@ -66,6 +93,25 @@ export function recordMistakes(
     const prev = next[char]
     next[char] = {
       char,
+      count: (prev?.count ?? 0) + 1,
+      lastAt: now,
+    }
+  }
+  return next
+}
+
+export function recordFuzzyMistakes(
+  mistakes: Record<string, FuzzyMistakeEntry>,
+  events: FuzzyEvent[],
+): Record<string, FuzzyMistakeEntry> {
+  if (!events.length) return mistakes
+  const next = { ...mistakes }
+  const now = Date.now()
+  for (const ev of events) {
+    const key = `${ev.expected}|${ev.typed}|${ev.category}`
+    const prev = next[key]
+    next[key] = {
+      ...ev,
       count: (prev?.count ?? 0) + 1,
       lastAt: now,
     }

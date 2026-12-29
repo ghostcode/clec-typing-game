@@ -7,6 +7,7 @@ const MODES: Array<{ id: GameMode; label: string; hint: string }> = [
   { id: 'blitz', label: '术语闪电战', hint: '60 秒极限冲刺' },
   { id: 'daily', label: '每日一练', hint: '每日固定三题' },
   { id: 'mistakes', label: '错字特训', hint: '专攻薄弱字词' },
+  { id: 'flashcards', label: '术语闪卡', hint: '看释义打字回想术语' },
 ]
 
 interface Props {

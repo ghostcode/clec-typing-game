@@ -187,6 +187,40 @@ export function Sidebar({
               className="h-3.5 w-3.5 accent-[var(--c-accent)]"
             />
           </label>
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <span>字号</span>
+            <div className="flex gap-1 rounded-lg bg-surface-2/70 p-0.5">
+              {(['normal', 'large'] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => onSettingsChange({ fontScale: v })}
+                  className={`rounded-md px-2 py-1 text-[11px] transition ${
+                    settings.fontScale === v ? 'bg-accent-soft text-accent' : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  {v === 'normal' ? '标准' : '加大'}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span>行距</span>
+            <div className="flex gap-1 rounded-lg bg-surface-2/70 p-0.5">
+              {(['normal', 'relaxed'] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => onSettingsChange({ lineSpacing: v })}
+                  className={`rounded-md px-2 py-1 text-[11px] transition ${
+                    settings.lineSpacing === v ? 'bg-accent-soft text-accent' : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  {v === 'normal' ? '标准' : '宽松'}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       </section>
 
@@ -207,7 +241,26 @@ export function Sidebar({
             style={{ width: `${goalPct}%` }}
           />
         </div>
-        <p className="mt-2.5 flex items-center gap-1.5 text-[11px] text-muted">
+        <div className="mt-2.5 flex items-center justify-between gap-2">
+          <span className="text-[11px] text-muted">目标段数</span>
+          <div className="flex gap-1">
+            {[1, 3, 5, 10].map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => onSettingsChange({ dailyGoal: n })}
+                className={`rounded-md px-2 py-0.5 font-mono text-[11px] transition ${
+                  settings.dailyGoal === n
+                    ? 'bg-accent-soft text-accent'
+                    : 'text-muted hover:bg-surface-2 hover:text-ink'
+                }`}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+        </div>
+        <p className="mt-2 flex items-center gap-1.5 text-[11px] text-muted">
           <Sparkles className="h-3 w-3 text-accent" />
           每日挑战每天更新，完成即得徽章
         </p>

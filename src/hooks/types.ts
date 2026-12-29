@@ -1,4 +1,4 @@
-import type { Grade, Passage } from '../types'
+import type { FuzzyEvent, Grade, Passage } from '../types'
 
 export interface EngineResult {
   wpm: number
@@ -11,6 +11,7 @@ export interface EngineResult {
   maxCombo: number
   grade: Grade
   mistakes: string[]
+  fuzzyMistakes: FuzzyEvent[]
   history: Array<{ sec: number; wpm: number; accuracy: number }>
   passage: Passage | undefined
   textLength: number
